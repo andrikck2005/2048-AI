@@ -12,6 +12,51 @@ except ImportError:
     torch = None
 
 
+BOARD_SIZE = 4
+ACTION_SIZE = 4
+
+
+def valid_action_mask(state):
+    """Return a boolean mask for moves that change this encoded 2048 board."""
+    board = [list(state[row * BOARD_SIZE:(row + 1) * BOARD_SIZE]) for row in range(BOARD_SIZE)]
+    mask = [False] * ACTION_SIZE
+
+    for action in range(ACTION_SIZE):
+        candidate = [row[:] for row in board]
+        for line_index in range(BOARD_SIZE):
+            if action in (0, 1):  # left, right
+                coords = [(line_index, col) for col in range(BOARD_SIZE)]
+            else:  # up, down
+                coords = [(row, line_index) for row in range(BOARD_SIZE)]
+
+            line = [candidate[row][col] for row, col in coords]
+            if action in (1, 3):
+                line.reverse()
+
+            compact = [value for value in line if value != 0]
+            merged = []
+            index = 0
+            while index < len(compact):
+                if index + 1 < len(compact) and compact[index] == compact[index + 1]:
+                    # Board states encode tile values as their bit_length; a merge
+                    # therefore increments the encoded value by one.
+                    merged.append(compact[index] + 1)
+                    index += 2
+                else:
+                    merged.append(compact[index])
+                    index += 1
+            new_line = merged + [0] * (BOARD_SIZE - len(merged))
+            if action in (1, 3):
+                new_line.reverse()
+
+            for (row, col), value in zip(coords, new_line):
+                candidate[row][col] = value
+
+        mask[action] = candidate != board
+
+    return mask
+
+
 class ReplayBuffer:
     def __init__(self, capacity=50000):
         self.capacity = capacity
@@ -113,11 +158,21 @@ class DQNAgent:
             self.load()
 
     def act(self, state):
+        legal_actions = [
+            action for action, is_valid in enumerate(valid_action_mask(state))
+            if is_valid and action < self.action_size
+        ]
+        if not legal_actions:
+            return 0  # Terminal state; callers normally reset before requesting an action.
+
         if random.random() < self.epsilon:
-            return random.randrange(self.action_size)
+            return random.choice(legal_actions)
         state_tensor = torch.tensor([state], dtype=torch.float32, device=self.device)
         with torch.no_grad():
-            values = self.network(state_tensor)
+            values = self.network(state_tensor)[0]
+            invalid_actions = [action for action in range(self.action_size) if action not in legal_actions]
+            if invalid_actions:
+                values[invalid_actions] = -torch.inf
         return int(torch.argmax(values).item())
 
     def remember(self, state, next_state, action, reward, done):
@@ -136,7 +191,15 @@ class DQNAgent:
 
         predicted = self.network(states).gather(1, actions.unsqueeze(1)).squeeze(1)
         with torch.no_grad():
-            next_values = self.target_network(next_states).max(1)[0]
+            next_values = self.target_network(next_states)
+            next_masks = torch.tensor(
+                [valid_action_mask(state) for state in next_states.tolist()],
+                dtype=torch.bool,
+                device=self.device,
+            )
+            # Exclude impossible moves from the Bellman bootstrap as well as action selection.
+            next_values = next_values.masked_fill(~next_masks, -1e9)
+            next_values = next_values.max(1)[0]
             target = rewards + self.gamma * next_values * (1 - dones)
 
         loss = self.loss_fn(predicted, target)
