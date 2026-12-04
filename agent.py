@@ -1,0 +1,152 @@
+import os
+import random
+from collections import deque
+
+import numpy as np
+
+try:
+    import torch
+    import torch.nn as nn
+    import torch.optim as optim
+except ImportError:
+    torch = None
+
+
+class ReplayBuffer:
+    def __init__(self, capacity=50000):
+        self.capacity = capacity
+        self.buffer = deque(maxlen=capacity)
+
+    def push(self, state, next_state, action, reward, done):
+        self.buffer.append((state, next_state, action, reward, done))
+
+    def sample(self, batch_size):
+        batch = random.sample(self.buffer, batch_size)
+        states, next_states, actions, rewards, dones = zip(*batch)
+        return states, next_states, actions, rewards, dones
+
+    def __len__(self):
+        return len(self.buffer)
+
+
+if torch is not None:
+    class QNetwork(nn.Module):
+        def __init__(self, state_size, action_size):
+            super().__init__()
+            self.model = nn.Sequential(
+                nn.Linear(state_size, 128),
+                nn.ReLU(),
+                nn.Linear(128, 128),
+                nn.ReLU(),
+                nn.Linear(128, action_size),
+            )
+
+        def forward(self, x):
+            return self.model(x)
+
+        def get_positive_weight_snapshot(self):
+            values = []
+            for layer in self.model:
+                if isinstance(layer, nn.Linear):
+                    weights = layer.weight.detach().cpu().numpy()
+                    positive = np.abs(weights).mean(axis=tuple(range(1, weights.ndim)))
+                    values.append(positive[:16].tolist())
+            return (values[0], values[1]) if len(values) >= 2 else ([], [])
+else:
+    class QNetwork:
+        def __init__(self, state_size, action_size):
+            pass
+
+        def get_positive_weight_snapshot(self):
+            return ([], [])
+
+
+class DQNAgent:
+    def __init__(self, state_size, action_size, seed=42):
+        random.seed(seed)
+        np.random.seed(seed)
+        self.state_size = state_size
+        self.action_size = action_size
+        self.epsilon = 1.0
+        self.epsilon_min = 0.02
+        self.epsilon_decay = 0.995
+        self.gamma = 0.99
+        self.batch_size = 64
+        self.train_steps = 0
+        self.episode = 0
+        self.replay_buffer = ReplayBuffer()
+
+        if torch is None:
+            raise RuntimeError("PyTorch is required. Install dependencies from requirements.txt")
+
+        torch.manual_seed(seed)
+        self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        self.network = QNetwork(state_size, action_size).to(self.device)
+        self.target_network = QNetwork(state_size, action_size).to(self.device)
+        self.target_network.load_state_dict(self.network.state_dict())
+        self.optimizer = optim.Adam(self.network.parameters(), lr=1e-3)
+        self.loss_fn = nn.MSELoss()
+
+        if os.path.exists("2048_ai.pt"):
+            self.load()
+
+    def act(self, state):
+        if random.random() < self.epsilon:
+            return random.randrange(self.action_size)
+        state_tensor = torch.tensor([state], dtype=torch.float32, device=self.device)
+        with torch.no_grad():
+            values = self.network(state_tensor)
+        return int(torch.argmax(values).item())
+
+    def remember(self, state, next_state, action, reward, done):
+        self.replay_buffer.push(state, next_state, action, reward, done)
+
+    def train(self):
+        if len(self.replay_buffer) < self.batch_size:
+            return
+
+        states, next_states, actions, rewards, dones = self.replay_buffer.sample(self.batch_size)
+        states = torch.tensor(states, dtype=torch.float32, device=self.device)
+        next_states = torch.tensor(next_states, dtype=torch.float32, device=self.device)
+        actions = torch.tensor(actions, dtype=torch.long, device=self.device)
+        rewards = torch.tensor(rewards, dtype=torch.float32, device=self.device)
+        dones = torch.tensor(dones, dtype=torch.float32, device=self.device)
+
+        predicted = self.network(states).gather(1, actions.unsqueeze(1)).squeeze(1)
+        with torch.no_grad():
+            next_values = self.target_network(next_states).max(1)[0]
+            target = rewards + self.gamma * next_values * (1 - dones)
+
+        loss = self.loss_fn(predicted, target)
+        self.optimizer.zero_grad()
+        loss.backward()
+        nn.utils.clip_grad_norm_(self.network.parameters(), 10)
+        self.optimizer.step()
+        self.train_steps += 1
+
+        if self.train_steps % 200 == 0:
+            self.target_network.load_state_dict(self.network.state_dict())
+            self.save()
+
+    def finish_episode(self, reward):
+        self.episode += 1
+        self.epsilon = max(self.epsilon_min, self.epsilon * self.epsilon_decay)
+
+    def save(self):
+        torch.save({
+            "network": self.network.state_dict(),
+            "target_network": self.target_network.state_dict(),
+            "optimizer": self.optimizer.state_dict(),
+            "epsilon": self.epsilon,
+            "episode": self.episode,
+            "train_steps": self.train_steps,
+        }, "2048_ai.pt")
+
+    def load(self):
+        checkpoint = torch.load("2048_ai.pt", map_location=self.device)
+        self.network.load_state_dict(checkpoint["network"])
+        self.target_network.load_state_dict(checkpoint["target_network"])
+        self.optimizer.load_state_dict(checkpoint["optimizer"])
+        self.epsilon = checkpoint.get("epsilon", self.epsilon)
+        self.episode = checkpoint.get("episode", 0)
+        self.train_steps = checkpoint.get("train_steps", 0)
