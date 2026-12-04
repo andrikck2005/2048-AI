@@ -44,6 +44,25 @@ if torch is not None:
         def forward(self, x):
             return self.model(x)
 
+        def visualization_snapshot(self, state):
+            """Return copied weights, biases and live activations for the network viewer."""
+            x = torch.tensor([state], dtype=torch.float32, device=next(self.parameters()).device)
+            activations = [x[0].detach().cpu().numpy().copy()]
+            weights = []
+            biases = []
+            linear_layers = [layer for layer in self.model if isinstance(layer, nn.Linear)]
+            linear_index = 0
+            for layer in self.model:
+                if isinstance(layer, nn.Linear):
+                    weights.append(layer.weight.detach().cpu().numpy().T.copy())
+                    biases.append(layer.bias.detach().cpu().numpy().copy())
+                    x = layer(x)
+                    if linear_index < len(linear_layers) - 1:
+                        x = torch.relu(x)
+                    activations.append(x[0].detach().cpu().numpy().copy())
+                    linear_index += 1
+            return {"weights": weights, "biases": biases, "activations": activations}
+
         def get_positive_weight_snapshot(self):
             values = []
             for layer in self.model:
@@ -56,6 +75,9 @@ else:
     class QNetwork:
         def __init__(self, state_size, action_size):
             pass
+
+        def visualization_snapshot(self, state):
+            raise RuntimeError("PyTorch is required to visualize the network")
 
         def get_positive_weight_snapshot(self):
             return ([], [])

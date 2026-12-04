@@ -10,6 +10,7 @@ class Game2048:
 
     def __init__(self, seed=None):
         self.rng = random.Random(seed)
+        self.last_animations = []
         self.reset()
 
     def reset(self):
@@ -18,6 +19,7 @@ class Game2048:
         self.best_tile = 0
         self.done = False
         self.state_before_move = None
+        self.last_animations = []
         self.add_random_tile()
         self.add_random_tile()
         self.update_best_tile()
@@ -62,10 +64,42 @@ class Game2048:
                 i += 1
         return merged + [0] * (BOARD_SIZE - len(merged)), gained
 
+    @staticmethod
+    def _tile_animation_paths(board, action):
+        """Map each tile's source and destination, including both tiles in a merge."""
+        paths = []
+        for line_index in range(BOARD_SIZE):
+            if action in (0, 1):
+                coords = [(line_index, c) for c in range(BOARD_SIZE)]
+            else:
+                coords = [(r, line_index) for r in range(BOARD_SIZE)]
+            if action in (1, 3):
+                coords.reverse()
+
+            tiles = [(board[r][c], (r, c)) for r, c in coords if board[r][c]]
+            groups = []
+            i = 0
+            while i < len(tiles):
+                value, origin = tiles[i]
+                origins = [origin]
+                if i + 1 < len(tiles) and tiles[i + 1][0] == value:
+                    origins.append(tiles[i + 1][1])
+                    value *= 2
+                    i += 1
+                groups.append((value, origins))
+                i += 1
+
+            for slot, (value, origins) in enumerate(groups):
+                destination = coords[slot]
+                for origin in origins:
+                    paths.append((board[origin[0]][origin[1]], origin, destination))
+        return paths
+
     def move(self, action):
         """0=left, 1=right, 2=up, 3=down."""
         self.state_before_move = self.state()
         original = deepcopy(self.board)
+        self.last_animations = []
         gained = 0
 
         if action in (0, 1):
@@ -91,6 +125,7 @@ class Game2048:
                 gained += line_score
 
         if self.board != original:
+            self.last_animations = self._tile_animation_paths(original, action)
             self.score += gained
             self.add_random_tile()
             moved = True
