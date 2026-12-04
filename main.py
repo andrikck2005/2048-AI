@@ -1,3 +1,4 @@
+import argparse
 import pygame
 import sys
 
@@ -112,6 +113,17 @@ def draw_network(surface, agent):
 
 
 def main():
+    parser = argparse.ArgumentParser(description="Run the 2048 AI game.")
+    parser.add_argument(
+        "--fps",
+        type=int,
+        default=30,
+        help="Maximum game updates per second (default: 30).",
+    )
+    args = parser.parse_args()
+    if args.fps <= 0:
+        parser.error("--fps must be a positive integer")
+
     pygame.init()
     pygame.display.set_caption("2048 AI")
     screen = pygame.display.set_mode((WINDOW_WIDTH, WINDOW_HEIGHT))
@@ -174,7 +186,7 @@ def main():
         screen.blit(label, (680, 685))
 
         pygame.display.flip()
-        clock.tick(30)
+        clock.tick(args.fps)
 
     agent.save()
     pygame.quit()
