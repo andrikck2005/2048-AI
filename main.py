@@ -154,7 +154,12 @@ def draw_network(surface, snapshot, state, mouse_pos, fonts):
 
     if hovered_node is not None:
         layer_index, neuron_index, activation = hovered_node
-        bias = float(snapshot["biases"][layer_index][neuron_index]) if layer_index < len(snapshot["biases"]) else 0.0
+        # Activations include the raw input layer at index 0, while biases
+        # are returned only for the three Linear layers, so shift by one.
+        if 0 < layer_index <= len(snapshot["biases"]):
+            bias = float(snapshot["biases"][layer_index - 1][neuron_index])
+        else:
+            bias = 0.0
         text = f"Нейрон {layer_index}:{neuron_index} | activation={activation:.4f} | bias={bias:.4f}"
     elif best_edge is not None:
         layer_index, source_index, target_index, weight = best_edge
