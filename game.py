@@ -11,11 +11,13 @@ class Game2048:
     def __init__(self, seed=None):
         self.rng = random.Random(seed)
         self.last_animations = []
+        self.best_score = 0
         self.reset()
 
     def reset(self):
         self.board = [[0] * BOARD_SIZE for _ in range(BOARD_SIZE)]
         self.score = 0
+        self.moves = 0
         self.best_tile = 0
         self.done = False
         self.state_before_move = None
@@ -127,6 +129,8 @@ class Game2048:
         if self.board != original:
             self.last_animations = self._tile_animation_paths(original, action)
             self.score += gained
+            self.moves += 1
+            self.best_score = max(self.best_score, self.score)
             self.add_random_tile()
             moved = True
         else:
@@ -152,6 +156,8 @@ class Game2048:
         clone = Game2048()
         clone.board = deepcopy(self.board)
         clone.score = self.score
+        clone.moves = self.moves
+        clone.best_score = self.best_score
         clone.best_tile = self.best_tile
         clone.done = self.done
         return clone

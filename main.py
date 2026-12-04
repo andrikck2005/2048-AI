@@ -114,10 +114,7 @@ def draw_network(surface, snapshot, state, mouse_pos, fonts):
     layer_sizes = [16, 30, 30, 4]
     positions = []
     for x, count in zip(x_positions, layer_sizes):
-        if count == 1:
-            ys = [(y_top + y_bottom) / 2]
-        else:
-            ys = [y_top + i * (y_bottom - y_top) / (count - 1) for i in range(count)]
+        ys = [y_top + i * (y_bottom - y_top) / (count - 1) for i in range(count)]
         positions.append([(x, y) for y in ys])
 
     best_edge = None
@@ -154,8 +151,6 @@ def draw_network(surface, snapshot, state, mouse_pos, fonts):
 
     if hovered_node is not None:
         layer_index, neuron_index, activation = hovered_node
-        # Activations include the raw input layer at index 0, while biases
-        # are returned only for the three Linear layers, so shift by one.
         if 0 < layer_index <= len(snapshot["biases"]):
             bias = float(snapshot["biases"][layer_index - 1][neuron_index])
         else:
@@ -186,14 +181,15 @@ def draw_status(surface, game, agent, ai_enabled, fonts):
     title_font, label_font = fonts
     lines = [
         "2048 AI — обучение в реальном времени",
-        f"Счёт: {game.score}    Лучшая плитка: {game.best_tile}",
+        f"Счёт: {game.score}",
+        f"Рекорд за запуск: {game.best_score}",
+        f"Ходы в этой игре: {game.moves}    Лучшая плитка: {game.best_tile}",
         f"Эпизод: {agent.episode}    Epsilon: {agent.epsilon:.3f}    Шаги обучения: {agent.train_steps}",
         f"ИИ: {'ВКЛ' if ai_enabled else 'ВЫКЛ'} (A — переключить)    R — новая игра    S — сохранить",
-        "Плитки плавно перемещаются; скрытые слои сети: 30 нейронов × 30 нейронов.",
     ]
     for index, line in enumerate(lines):
         font = title_font if index == 0 else label_font
-        surface.blit(font.render(line, True, BLACK), (area.x + 18, area.y + 18 + index * 42))
+        surface.blit(font.render(line, True, BLACK), (area.x + 18, area.y + 18 + index * 36))
 
 
 def main():
