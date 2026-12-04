@@ -34,11 +34,11 @@ if torch is not None:
         def __init__(self, state_size, action_size):
             super().__init__()
             self.model = nn.Sequential(
-                nn.Linear(state_size, 128),
+                nn.Linear(state_size, 30),
                 nn.ReLU(),
-                nn.Linear(128, 128),
+                nn.Linear(30, 30),
                 nn.ReLU(),
-                nn.Linear(128, action_size),
+                nn.Linear(30, action_size),
             )
 
         def forward(self, x):
@@ -165,10 +165,13 @@ class DQNAgent:
         }, "2048_ai.pt")
 
     def load(self):
-        checkpoint = torch.load("2048_ai.pt", map_location=self.device)
-        self.network.load_state_dict(checkpoint["network"])
-        self.target_network.load_state_dict(checkpoint["target_network"])
-        self.optimizer.load_state_dict(checkpoint["optimizer"])
-        self.epsilon = checkpoint.get("epsilon", self.epsilon)
-        self.episode = checkpoint.get("episode", 0)
-        self.train_steps = checkpoint.get("train_steps", 0)
+        try:
+            checkpoint = torch.load("2048_ai.pt", map_location=self.device)
+            self.network.load_state_dict(checkpoint["network"])
+            self.target_network.load_state_dict(checkpoint["target_network"])
+            self.optimizer.load_state_dict(checkpoint["optimizer"])
+            self.epsilon = checkpoint.get("epsilon", self.epsilon)
+            self.episode = checkpoint.get("episode", 0)
+            self.train_steps = checkpoint.get("train_steps", 0)
+        except (RuntimeError, KeyError) as error:
+            print("Сохранённая модель имеет другую архитектуру. Обучение начато заново.")

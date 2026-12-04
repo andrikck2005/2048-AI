@@ -67,7 +67,6 @@ def draw_board(surface, board, font, small_font, animation=None, progress=1.0):
             pygame.draw.rect(surface, (205, 193, 180), (x, y, CELL_PIXELS, CELL_PIXELS), border_radius=8)
 
     if animation is not None and progress < 1.0:
-        # Move the old tiles smoothly; the resulting board appears when the tween finishes.
         for value, (start_row, start_col), (end_row, end_col) in animation:
             sx, sy = tile_position(start_row, start_col)
             ex, ey = tile_position(end_row, end_col)
@@ -109,10 +108,10 @@ def draw_network(surface, snapshot, state, mouse_pos, fonts):
     )
     surface.blit(info, (rect.x + 18, rect.y + 48))
 
-    layer_names = ["ВХОД 16", "СКРЫТЫЙ 1 · 128", "СКРЫТЫЙ 2 · 128", "ВЫХОД 4"]
+    layer_names = ["ВХОД 16", "СКРЫТЫЙ 1 · 30", "СКРЫТЫЙ 2 · 30", "ВЫХОД 4"]
     x_positions = [rect.x + 70, rect.x + 300, rect.x + 565, rect.x + 835]
     y_top, y_bottom = rect.y + 112, rect.bottom - 72
-    layer_sizes = [16, 128, 128, 4]
+    layer_sizes = [16, 30, 30, 4]
     positions = []
     for x, count in zip(x_positions, layer_sizes):
         if count == 1:
@@ -139,13 +138,11 @@ def draw_network(surface, snapshot, state, mouse_pos, fonts):
                         best_distance = distance
                         best_edge = (layer_index, source_index, target_index, weight)
 
-    # Draw all neurons over the connections. Fill shade reflects current activation.
     hovered_node = None
     for layer_index, nodes in enumerate(positions):
         name_surface = label_font.render(layer_names[layer_index], True, BLACK)
         surface.blit(name_surface, name_surface.get_rect(center=(x_positions[layer_index], rect.y + 88)))
         activations = snapshot["activations"][layer_index]
-        biases = snapshot["biases"]
         for neuron_index, (x, y) in enumerate(nodes):
             activation = float(activations[neuron_index])
             intensity = max(0, min(220, int(abs(activation) * 28)))
@@ -155,7 +152,6 @@ def draw_network(surface, snapshot, state, mouse_pos, fonts):
             if mouse_pos is not None and (mouse_pos[0] - x) ** 2 + (mouse_pos[1] - y) ** 2 <= 9 ** 2:
                 hovered_node = (layer_index, neuron_index, activation)
 
-    # Keep text crisp and readable on white, even where connections are dense.
     if hovered_node is not None:
         layer_index, neuron_index, activation = hovered_node
         bias = float(snapshot["biases"][layer_index][neuron_index]) if layer_index < len(snapshot["biases"]) else 0.0
@@ -164,12 +160,11 @@ def draw_network(surface, snapshot, state, mouse_pos, fonts):
         layer_index, source_index, target_index, weight = best_edge
         text = f"Связь {layer_index}:{source_index} → {layer_index + 1}:{target_index} | weight={weight:+.6f}"
     else:
-        text = "Слои: вход (клетки доски) → 128 → 128 → выход (← → ↑ ↓). Цвет заливки узла — активация."
+        text = "Слои: вход (клетки доски) → 30 → 30 → выход (← → ↑ ↓). Цвет заливки узла — активация."
     pygame.draw.rect(surface, WHITE, (rect.x + 12, rect.bottom - 48, rect.width - 24, 34))
     pygame.draw.rect(surface, BLACK, (rect.x + 12, rect.bottom - 48, rect.width - 24, 34), width=1)
     surface.blit(tiny_font.render(text, True, BLACK), (rect.x + 20, rect.bottom - 42))
 
-    # Input values and output Q-values make the first and last layers interpretable.
     input_text = "Вход: " + "  ".join(f"{i}:{value}" for i, value in enumerate(state))
     surface.blit(tiny_font.render(input_text[:110], True, DARK_GRAY), (rect.x + 18, rect.bottom - 66))
     output_values = snapshot["activations"][-1]
@@ -189,7 +184,7 @@ def draw_status(surface, game, agent, ai_enabled, fonts):
         f"Счёт: {game.score}    Лучшая плитка: {game.best_tile}",
         f"Эпизод: {agent.episode}    Epsilon: {agent.epsilon:.3f}    Шаги обучения: {agent.train_steps}",
         f"ИИ: {'ВКЛ' if ai_enabled else 'ВЫКЛ'} (A — переключить)    R — новая игра    S — сохранить",
-        "Плитки плавно перемещаются; скорость ходов задаётся параметром --fps.",
+        "Плитки плавно перемещаются; скрытые слои сети: 30 нейронов × 30 нейронов.",
     ]
     for index, line in enumerate(lines):
         font = title_font if index == 0 else label_font
@@ -287,7 +282,6 @@ def main():
             (title_font, label_font, tiny_font),
         )
         pygame.display.flip()
-        # Keep animation/rendering smooth even when game moves are deliberately slow.
         clock.tick(max(30, min(args.fps, 60)))
 
     agent.save()
