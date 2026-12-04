@@ -6,7 +6,6 @@ import pygame
 from agent import DQNAgent
 from game import BOARD_SIZE, Game2048
 
-# Window layout
 WINDOW_WIDTH = 1600
 WINDOW_HEIGHT = 960
 BOARD_X = 20
@@ -17,7 +16,6 @@ CELL_PIXELS = (BOARD_PIXELS - 5 * BOARD_GAP) // BOARD_SIZE
 NETWORK_RECT = pygame.Rect(650, 20, 930, 920)
 ANIMATION_MS = 180
 
-# Tile colors
 COLORS = {
     0: (220, 220, 220),
     2: (238, 228, 218),
@@ -33,8 +31,8 @@ COLORS = {
     2048: (237, 194, 46),
 }
 WHITE = (255, 255, 255)
-BLACK = (20, 20, 20)
-DARK_GRAY = (75, 75, 75)
+BLACK = (0, 0, 0)
+DARK_GRAY = (170, 170, 170)
 RED = (220, 45, 55)
 BLUE = (40, 90, 220)
 
@@ -95,15 +93,15 @@ def point_to_segment_distance(point, start, end):
 
 
 def draw_network(surface, snapshot, state, mouse_pos, fonts):
-    """Draw every neuron and every learned connection; hover a connection for its exact weight."""
     rect = NETWORK_RECT
-    pygame.draw.rect(surface, WHITE, rect, border_radius=10)
-    pygame.draw.rect(surface, BLACK, rect, width=2, border_radius=10)
+    pygame.draw.rect(surface, BLACK, rect, border_radius=10)
+    pygame.draw.rect(surface, WHITE, rect, width=2, border_radius=10)
     title_font, label_font, tiny_font = fonts
-    title = title_font.render("NEURAL NETWORK — веса связей", True, BLACK)
+
+    title = title_font.render("NEURAL NETWORK — веса связей", True, WHITE)
     surface.blit(title, (rect.x + 18, rect.y + 12))
     info = label_font.render(
-        "Каждая точка — нейрон; линии — все связи. Наведите мышь на линию, чтобы увидеть точный вес.",
+        "Каждая точка — нейрон; наведите мышь на связь или нейрон для подробностей.",
         True,
         DARK_GRAY,
     )
@@ -112,9 +110,8 @@ def draw_network(surface, snapshot, state, mouse_pos, fonts):
     layer_names = ["ВХОД 16", "СКРЫТЫЙ 1 · 30", "СКРЫТЫЙ 2 · 30", "ВЫХОД 4"]
     x_positions = [rect.x + 70, rect.x + 300, rect.x + 565, rect.x + 835]
     y_top, y_bottom = rect.y + 112, rect.bottom - 72
-    layer_sizes = [16, 30, 30, 4]
     positions = []
-    for x, count in zip(x_positions, layer_sizes):
+    for x, count in zip(x_positions, [16, 30, 30, 4]):
         ys = [y_top + i * (y_bottom - y_top) / (count - 1) for i in range(count)]
         positions.append([(x, y) for y in ys])
 
@@ -131,7 +128,7 @@ def draw_network(surface, snapshot, state, mouse_pos, fonts):
                 color = RED if weight < 0 else BLUE
                 line_width = max(1, min(5, 1 + round(strength * 4)))
                 pygame.draw.line(surface, color, (round(sx), round(sy)), (round(tx), round(ty)), line_width)
-                if mouse_pos is not None and abs(mouse_pos[0] - (sx + tx) / 2) < 24 and abs(mouse_pos[1] - (sy + ty) / 2) < 24:
+                if mouse_pos is not None:
                     distance = point_to_segment_distance(mouse_pos, (sx, sy), (tx, ty))
                     if distance < best_distance:
                         best_distance = distance
@@ -139,33 +136,31 @@ def draw_network(surface, snapshot, state, mouse_pos, fonts):
 
     hovered_node = None
     for layer_index, nodes in enumerate(positions):
-        name_surface = label_font.render(layer_names[layer_index], True, BLACK)
+        name_surface = label_font.render(layer_names[layer_index], True, WHITE)
         surface.blit(name_surface, name_surface.get_rect(center=(x_positions[layer_index], rect.y + 88)))
         activations = snapshot["activations"][layer_index]
         for neuron_index, (x, y) in enumerate(nodes):
             activation = float(activations[neuron_index])
             intensity = max(0, min(220, int(abs(activation) * 28)))
-            fill = (255 - intensity, 255 - intensity, 255 - intensity)
+            fill = (intensity, intensity, intensity)
             pygame.draw.circle(surface, fill, (round(x), round(y)), 4)
-            pygame.draw.circle(surface, BLACK, (round(x), round(y)), 4, 1)
-            if mouse_pos is not None and (mouse_pos[0] - x) ** 2 + (mouse_pos[1] - y) ** 2 <= 9 ** 2:
+            pygame.draw.circle(surface, WHITE, (round(x), round(y)), 4, 1)
+            if mouse_pos is not None and (mouse_pos[0] - x) ** 2 + (mouse_pos[1] - y) ** 2 <= 81:
                 hovered_node = (layer_index, neuron_index, activation)
 
     if hovered_node is not None:
         layer_index, neuron_index, activation = hovered_node
-        if 0 < layer_index <= len(snapshot["biases"]):
-            bias = float(snapshot["biases"][layer_index - 1][neuron_index])
-        else:
-            bias = 0.0
+        bias = float(snapshot["biases"][layer_index - 1][neuron_index]) if 0 < layer_index <= len(snapshot["biases"]) else 0.0
         text = f"Нейрон {layer_index}:{neuron_index} | activation={activation:.4f} | bias={bias:.4f}"
     elif best_edge is not None:
         layer_index, source_index, target_index, weight = best_edge
         text = f"Связь {layer_index}:{source_index} → {layer_index + 1}:{target_index} | weight={weight:+.6f}"
     else:
-        text = "Слои: вход (клетки доски) → 30 → 30 → выход (← → ↑ ↓). Красный: отрицательный, синий: положительный; толщина = |вес|."
-    pygame.draw.rect(surface, WHITE, (rect.x + 12, rect.bottom - 48, rect.width - 24, 34))
-    pygame.draw.rect(surface, BLACK, (rect.x + 12, rect.bottom - 48, rect.width - 24, 34), width=1)
-    surface.blit(tiny_font.render(text, True, BLACK), (rect.x + 20, rect.bottom - 42))
+        text = "Красный: отрицательный вес  |  Синий: положительный вес  |  Толщина = модуль веса"
+
+    pygame.draw.rect(surface, BLACK, (rect.x + 12, rect.bottom - 48, rect.width - 24, 34))
+    pygame.draw.rect(surface, WHITE, (rect.x + 12, rect.bottom - 48, rect.width - 24, 34), width=1)
+    surface.blit(tiny_font.render(text, True, WHITE), (rect.x + 20, rect.bottom - 42))
 
     input_text = "Вход: " + "  ".join(f"{i}:{value}" for i, value in enumerate(state))
     surface.blit(tiny_font.render(input_text[:110], True, DARK_GRAY), (rect.x + 18, rect.bottom - 66))
@@ -173,12 +168,12 @@ def draw_network(surface, snapshot, state, mouse_pos, fonts):
     output_text = "Выход Q: " + "   ".join(
         f"{name}={float(value):.2f}" for name, value in zip(("←", "→", "↑", "↓"), output_values)
     )
-    surface.blit(tiny_font.render(output_text, True, BLACK), (rect.x + 550, rect.bottom - 66))
+    surface.blit(tiny_font.render(output_text, True, WHITE), (rect.x + 550, rect.bottom - 66))
 
 
 def draw_status(surface, game, agent, ai_enabled, fonts):
     area = pygame.Rect(BOARD_X, BOARD_Y + BOARD_PIXELS + 18, BOARD_PIXELS, WINDOW_HEIGHT - BOARD_PIXELS - BOARD_Y - 38)
-    pygame.draw.rect(surface, (18, 18, 18), area, border_radius=10)
+    pygame.draw.rect(surface, BLACK, area, border_radius=10)
     pygame.draw.rect(surface, WHITE, area, width=2, border_radius=10)
     title_font, label_font = fonts
     lines = [
@@ -267,23 +262,12 @@ def main():
             snapshot_frame = 0
         snapshot_frame += 1
 
-        screen.fill((0, 0, 0))
-        draw_board(
-            screen,
-            game.board,
-            tile_font,
-            tile_small_font,
-            game.last_animations if progress < 1.0 else None,
-            progress,
-        )
+        screen.fill(BLACK)
+        draw_board(screen, game.board, tile_font, tile_small_font,
+                   game.last_animations if progress < 1.0 else None, progress)
         draw_status(screen, game, agent, ai_enabled, (title_font, label_font))
-        draw_network(
-            screen,
-            cached_snapshot,
-            game.state(),
-            mouse_pos,
-            (title_font, label_font, tiny_font),
-        )
+        draw_network(screen, cached_snapshot, game.state(), mouse_pos,
+                     (title_font, label_font, tiny_font))
         pygame.display.flip()
         clock.tick(max(30, min(args.fps, 60)))
 
