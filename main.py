@@ -35,7 +35,8 @@ COLORS = {
 WHITE = (255, 255, 255)
 BLACK = (20, 20, 20)
 DARK_GRAY = (75, 75, 75)
-RED = (190, 45, 45)
+RED = (220, 45, 55)
+BLUE = (40, 90, 220)
 
 
 def draw_tile(surface, value, x, y, font, small_font, scale=1.0):
@@ -127,8 +128,9 @@ def draw_network(surface, snapshot, state, mouse_pos, fonts):
             for target_index, (tx, ty) in enumerate(target_nodes):
                 weight = float(matrix[source_index, target_index])
                 strength = abs(weight) / max_abs
-                color = RED if weight < 0 else (BLACK if strength > 0.35 else (115, 115, 115))
-                pygame.draw.line(surface, color, (round(sx), round(sy)), (round(tx), round(ty)), 1)
+                color = RED if weight < 0 else BLUE
+                line_width = max(1, min(5, 1 + round(strength * 4)))
+                pygame.draw.line(surface, color, (round(sx), round(sy)), (round(tx), round(ty)), line_width)
                 if mouse_pos is not None and abs(mouse_pos[0] - (sx + tx) / 2) < 24 and abs(mouse_pos[1] - (sy + ty) / 2) < 24:
                     distance = point_to_segment_distance(mouse_pos, (sx, sy), (tx, ty))
                     if distance < best_distance:
@@ -160,7 +162,7 @@ def draw_network(surface, snapshot, state, mouse_pos, fonts):
         layer_index, source_index, target_index, weight = best_edge
         text = f"Связь {layer_index}:{source_index} → {layer_index + 1}:{target_index} | weight={weight:+.6f}"
     else:
-        text = "Слои: вход (клетки доски) → 30 → 30 → выход (← → ↑ ↓). Цвет заливки узла — активация."
+        text = "Слои: вход (клетки доски) → 30 → 30 → выход (← → ↑ ↓). Красный: отрицательный, синий: положительный; толщина = |вес|."
     pygame.draw.rect(surface, WHITE, (rect.x + 12, rect.bottom - 48, rect.width - 24, 34))
     pygame.draw.rect(surface, BLACK, (rect.x + 12, rect.bottom - 48, rect.width - 24, 34), width=1)
     surface.blit(tiny_font.render(text, True, BLACK), (rect.x + 20, rect.bottom - 42))
@@ -176,8 +178,8 @@ def draw_network(surface, snapshot, state, mouse_pos, fonts):
 
 def draw_status(surface, game, agent, ai_enabled, fonts):
     area = pygame.Rect(BOARD_X, BOARD_Y + BOARD_PIXELS + 18, BOARD_PIXELS, WINDOW_HEIGHT - BOARD_PIXELS - BOARD_Y - 38)
-    pygame.draw.rect(surface, WHITE, area, border_radius=10)
-    pygame.draw.rect(surface, BLACK, area, width=2, border_radius=10)
+    pygame.draw.rect(surface, (18, 18, 18), area, border_radius=10)
+    pygame.draw.rect(surface, WHITE, area, width=2, border_radius=10)
     title_font, label_font = fonts
     lines = [
         "2048 AI — обучение в реальном времени",
@@ -189,7 +191,7 @@ def draw_status(surface, game, agent, ai_enabled, fonts):
     ]
     for index, line in enumerate(lines):
         font = title_font if index == 0 else label_font
-        surface.blit(font.render(line, True, BLACK), (area.x + 18, area.y + 18 + index * 36))
+        surface.blit(font.render(line, True, WHITE), (area.x + 18, area.y + 18 + index * 36))
 
 
 def main():
@@ -265,7 +267,7 @@ def main():
             snapshot_frame = 0
         snapshot_frame += 1
 
-        screen.fill((242, 242, 242))
+        screen.fill((0, 0, 0))
         draw_board(
             screen,
             game.board,
